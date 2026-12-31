@@ -65,6 +65,12 @@ button:focus-visible{outline:3px solid var(--t4);outline-offset:2px}
 #set h2{font-size:26px;margin-bottom:10px}
 .row{width:100%;min-height:64px;border-radius:22px;background:var(--card);display:flex;justify-content:space-between;align-items:center;padding:0 24px;font-size:25px;margin-bottom:8px;text-align:left}
 .row b{color:var(--t2);font-weight:600}
+#every{justify-content:space-between;text-align:center}
+#every h2{font-size:26px}
+#every p{font-size:23px;line-height:1.35;color:var(--dim)}
+.dial{display:flex;align-items:center;justify-content:space-between;width:100%}
+.dial button{width:84px;height:84px;border-radius:50%;background:var(--card);font-size:44px;line-height:1}
+.dial div{font-size:76px;font-weight:700;line-height:1}.dial small{display:block;font-size:24px;font-weight:400;color:var(--dim);margin-top:6px}
 /* Bảng cạnh đồng hồ */
 aside{max-width:330px}
 aside h1{font-size:22px;line-height:1.25;margin-bottom:10px;text-wrap:balance}
@@ -104,6 +110,12 @@ aside .act button{background:#2a2622;color:#f6f1e7;border-radius:8px;padding:9px
     <p id="rt"></p><div class="word" id="rw"></div>
     <div class="two"><button class="big quiet" id="rlater">Để sau</button><button class="big main" id="rgo">Học ngay</button></div>
   </section>
+  <section id="every">
+    <h2>Nhắc học sau mỗi</h2>
+    <div class="dial"><button id="eless" aria-label="Bớt phút">−</button><div><span id="emin"></span><small>phút</small></div><button id="emore" aria-label="Thêm phút">+</button></div>
+    <p>Chỉ nhắc từ 8:00 đến 22:00</p>
+    <div class="two"><button class="big quiet" id="eoff">Tắt nhắc</button><button class="big main" id="eok">Đặt</button></div>
+  </section>
   <section id="set">
     <h2>Cài đặt</h2>
     <button class="row" id="s0">Học tiếng<b></b></button>
@@ -128,9 +140,9 @@ aside .act button{background:#2a2622;color:#f6f1e7;border-radius:8px;padding:9px
   <p id="note" role="status"></p>
   <p class="src">Nghĩa do AI soạn, có thể còn sai. <a href="NGUON.txt">Nguồn dữ liệu</a></p>
 </aside>
-<script src="deck.js"></script>
-<script src="deck-en.js"></script>
-<script src="srs.js"></script>
+<script src="deck.js?v=2"></script>
+<script src="deck-en.js?v=2"></script>
+<script src="srs.js?v=2"></script>
 <script>
 (function () {
   var LANGS = {
@@ -145,7 +157,7 @@ aside .act button{background:#2a2622;color:#f6f1e7;border-radius:8px;padding:9px
   // Mỗi tiếng một tiến độ riêng; tắt tiếng và nhắc học thì dùng chung.
   function use(l) {
     var old = st; lang = l; L = LANGS[l]; DECK_ = L.deck; ses = null;
-    st = read(L.key); if (!st || st.v !== 1) st = SRS.fresh();
+    st = read(L.key); if (!st || st.v !== 1) st = SRS.fresh(); SRS.upgrade(st);
     if (old) { st.mute = old.mute; st.remind = old.remind; }
     SRS.reminded(st, new Date()); save();
     try { localStorage.setItem('watch-lang', JSON.stringify(l)); } catch (e) {}
@@ -273,7 +285,7 @@ aside .act button{background:#2a2622;color:#f6f1e7;border-radius:8px;padding:9px
   function remind() {
     var i = SRS.suggest(DECK_, st, new Date()); if (i < 0) return;
     show('remind'); asked = i;
-    $('rt').textContent = 'Từ của giờ này';
+    $('rt').textContent = 'Đến giờ ôn từ';
     var b = $('rw'), w = DECK_[i]; b.innerHTML = '';
     el('div', 'hz', w[0], b).style.fontSize = backPx(w[0]) + 'px';
     pinyin(el('div', '', null, b), w[1], pinPx(w[1]));
@@ -293,7 +305,7 @@ aside .act button{background:#2a2622;color:#f6f1e7;border-radius:8px;padding:9px
   function labels() {
     $('s0').lastChild.textContent = L.name;
     $('s1').lastChild.textContent = st.mute ? 'Tắt' : 'Bật';
-    $('s2').lastChild.textContent = st.remind ? 'Mỗi ' + st.remind + ' giờ' : 'Tắt';
+    $('s2').lastChild.textContent = st.remind ? st.remind + ' phút' : 'Tắt';
     $('s3').lastChild.textContent = wipe ? 'Bấm lại' : '';
   }
   function mute() { st.mute = !st.mute; if (st.mute && window.speechSynthesis) speechSynthesis.cancel(); save(); }
@@ -306,7 +318,13 @@ aside .act button{background:#2a2622;color:#f6f1e7;border-radius:8px;padding:9px
   $('rlater').onclick = home; $('rgo').onclick = function () { begin(asked); };
   $('s0').onclick = function () { use(lang === 'zh' ? 'en' : 'zh'); wipe = 0; labels(); };
   $('s1').onclick = function () { mute(); labels(); };
-  $('s2').onclick = function () { st.remind = { 0: 1, 1: 2, 2: 0 }[st.remind]; save(); labels(); };
+  var pickMin = 60;
+  function every(m) { pickMin = m; $('emin').textContent = m; }
+  function setEvery(m) { st.remind = m; SRS.reminded(st, new Date()); save(); settings(); }
+  $('s2').onclick = function () { every(st.remind || 60); show('every'); };
+  $('eless').onclick = function () { every(SRS.stepRemind(pickMin, false)); };
+  $('emore').onclick = function () { every(SRS.stepRemind(pickMin, true)); };
+  $('eoff').onclick = function () { setEvery(0); }; $('eok').onclick = function () { setEvery(pickMin); };
   $('s3').onclick = function () {
     if (!wipe) { wipe = 1; labels(); return; }
     var m = st.mute, r = st.remind, l = st.level; st = SRS.fresh(); st.mute = m; st.remind = r; st.level = l; save(); wipe = 0;

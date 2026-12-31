@@ -6,7 +6,7 @@ var SRS = (function () {
   var AGAIN = 3;                // từ chưa nhớ quay lại sau 3 thẻ
 
   function fresh() {
-    return { v: 1, cards: {}, level: 1, streak: 0, lastDay: 0, mute: false, remind: 1, lastRemind: 0 };
+    return { v: 1, cards: {}, level: 1, streak: 0, lastDay: 0, mute: false, remind: 60, lastRemind: 0 };
   }
 
   // Ngày theo giờ máy, để "hôm nay" đổi lúc nửa đêm ở Việt Nam chứ không phải 7 giờ sáng.
@@ -78,25 +78,43 @@ var SRS = (function () {
     return r;
   }
 
-  // Từ gợi ý của giờ này: ưu tiên từ cần ôn, hết thì lấy từ mới. Cùng giờ thì cùng từ.
+  // Phút tính theo giờ máy, để so khoảng cách giữa hai lần nhắc.
+  function minuteOf(date) {
+    return Math.floor(date.getTime() / 60000) - date.getTimezoneOffset();
+  }
+
+  // Từ gợi ý: ưu tiên từ cần ôn, hết thì lấy từ mới. Đổi từ sau mỗi chu kỳ nhắc.
   function suggest(deck, st, date) {
     var pool = due(deck, st, dayOf(date)).slice(0, 24);
     if (!pool.length) pool = unseen(deck, st, 24);
-    return pool.length ? pool[date.getHours() % pool.length] : -1;
+    return pool.length ? pool[Math.floor(minuteOf(date) / (st.remind || 60)) % pool.length] : -1;
   }
 
-  // Nhắc mỗi st.remind giờ, trong khung 8 đến 21 giờ, mỗi mốc giờ một lần.
+  // st.remind là số phút giữa hai lần nhắc, 0 là tắt. Chỉ nhắc từ 8:00 tới trước 22:00.
   function shouldRemind(st, date) {
     var h = date.getHours();
-    if (!st.remind || h < 8 || h > 21 || (h - 8) % st.remind) return false;
-    return st.lastRemind !== dayOf(date) * 24 + h;
+    if (!st.remind || h < 8 || h > 21) return false;
+    return minuteOf(date) - st.lastRemind >= st.remind;
   }
 
   function reminded(st, date) {
-    st.lastRemind = dayOf(date) * 24 + date.getHours();
+    st.lastRemind = minuteOf(date);
+  }
+
+  // Bấm trừ, cộng: dưới 30 phút đi từng 5, dưới 2 giờ từng 15, trên nữa từng 30. Khoảng 5 phút tới 4 giờ.
+  function stepRemind(min, up) {
+    var step = min < 30 || (min === 30 && !up) ? 5 : min < 120 || (min === 120 && !up) ? 15 : 30;
+    return Math.max(5, Math.min(240, min + (up ? step : -step)));
+  }
+
+  // Bản đầu lưu chu kỳ bằng giờ (1 hoặc 2).
+  function upgrade(st) {
+    if (st.remind === 1 || st.remind === 2) st.remind *= 60;
+    return st;
   }
 
   return { fresh: fresh, dayOf: dayOf, due: due, start: start, answer: answer, streak: streak,
-           stats: stats, suggest: suggest, shouldRemind: shouldRemind, reminded: reminded };
+           stats: stats, suggest: suggest, shouldRemind: shouldRemind, reminded: reminded,
+           stepRemind: stepRemind, upgrade: upgrade };
 })();
 if (typeof module !== 'undefined') module.exports = SRS;
